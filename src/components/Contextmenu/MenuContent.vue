@@ -1,10 +1,12 @@
 <template>
-  <ul class="menu-content">
+  <ul class="menu-content" :class="{ 'sub-menu-content': isSubMenu }">
     <template v-for="(menu, index) in menus" :key="menu.text || index">
       <li
         v-if="!menu.hide"
         class="menu-item"
         @click.stop="handleClickMenuItem(menu)"
+        @mouseenter="handleMenuEnter(menu, index, $event)"
+        @mouseleave="handleMenuLeave"
         :class="{'divider': menu.divider, 'disable': menu.disable}"
       >
         <div 
@@ -18,12 +20,21 @@
           <span class="text">{{menu.text}}</span>
           <span class="sub-text" v-if="menu.subText && !menu.children">{{menu.subText}}</span>
 
-          <menu-content 
-            class="sub-menu"
-            :menus="menu.children" 
+          <div 
             v-if="menu.children && menu.children.length"
-            :handleClickMenuItem="handleClickMenuItem" 
-          />
+            class="sub-menu-wrapper"
+            :class="{ 'sub-menu-visible': activeSubMenuIndex === index }"
+            :style="getSubMenuStyle(index)"
+            @mouseenter="handleSubMenuEnter"
+            @mouseleave="handleSubMenuLeave"
+          >
+            <menu-content 
+              class="sub-menu"
+              :menus="menu.children" 
+              :is-sub-menu="true"
+              :handleClickMenuItem="handleClickMenuItem" 
+            />
+          </div>
         </div>
       </li>
     </template>
@@ -31,18 +42,151 @@
 </template>
 
 <script lang="ts" setup>
+import { ref, type CSSProperties } from 'vue'
 import type { ContextmenuItem } from './types'
 
-defineProps<{
+interface SubMenuPosition {
+  direction: 'left' | 'right'
+  top: number
+}
+
+const props = withDefaults(defineProps<{
   menus: ContextmenuItem[]
+  isSubMenu?: boolean
   handleClickMenuItem: (item: ContextmenuItem) => void
-}>()
+}>(), {
+  isSubMenu: false,
+})
+
+const activeSubMenuIndex = ref<number | null>(null)
+const subMenuPositions = ref<Map<number, SubMenuPosition>>(new Map())
+const hideTimeout = ref<number | null>(null)
+
+const SUB_MENU_OFFSET = 4
+const VIEWPORT_MARGIN = 10
+const HIDE_DELAY = 200
+
+const calculateSubMenuPosition = (menuItem: HTMLElement, menu: ContextmenuItem): SubMenuPosition | null => {
+  if (!menu.children || menu.children.length === 0) return null
+
+  const itemRect = menuItem.getBoundingClientRect()
+  const viewportWidth = window.innerWidth
+  const viewportHeight = window.innerHeight
+
+  const estimatedSubMenuWidth = 180
+  const estimatedSubMenuHeight = calculateMenuHeight(menu.children)
+
+  let direction: 'left' | 'right' = 'right'
+  
+  if (itemRect.right + estimatedSubMenuWidth + SUB_MENU_OFFSET > viewportWidth - VIEWPORT_MARGIN) {
+    if (itemRect.left - estimatedSubMenuWidth - SUB_MENU_OFFSET >= VIEWPORT_MARGIN) {
+      direction = 'left'
+    }
+  }
+
+  let top = -6
+  
+  const subMenuBottom = itemRect.top + top + estimatedSubMenuHeight
+  if (subMenuBottom > viewportHeight - VIEWPORT_MARGIN) {
+    const availableTop = viewportHeight - VIEWPORT_MARGIN - estimatedSubMenuHeight
+    top = Math.max(VIEWPORT_MARGIN - itemRect.top, availableTop - itemRect.top)
+  }
+
+  if (itemRect.top + top < VIEWPORT_MARGIN) {
+    top = VIEWPORT_MARGIN - itemRect.top
+  }
+
+  return { direction, top }
+}
+
+const calculateMenuHeight = (menus: ContextmenuItem[]): number => {
+  const MENU_HEIGHT = 30
+  const DIVIDER_HEIGHT = 11
+  const PADDING = 5
+  
+  const menuCount = menus.filter(menu => !(menu.divider || menu.hide)).length
+  const dividerCount = menus.filter(menu => menu.divider).length
+  return menuCount * MENU_HEIGHT + dividerCount * DIVIDER_HEIGHT + PADDING * 2
+}
+
+const clearHideTimeout = () => {
+  if (hideTimeout.value) {
+    clearTimeout(hideTimeout.value)
+    hideTimeout.value = null
+  }
+}
+
+const scheduleHide = () => {
+  clearHideTimeout()
+  hideTimeout.value = window.setTimeout(() => {
+    activeSubMenuIndex.value = null
+  }, HIDE_DELAY)
+}
+
+const handleMenuEnter = (menu: ContextmenuItem, index: number, event: MouseEvent) => {
+  clearHideTimeout()
+  
+  if (menu.disable) return
+  
+  if (!menu.children || menu.children.length === 0) {
+    activeSubMenuIndex.value = null
+    return
+  }
+
+  const menuItem = event.currentTarget as HTMLElement
+  const position = calculateSubMenuPosition(menuItem, menu)
+  
+  if (position) {
+    subMenuPositions.value.set(index, position)
+  }
+  
+  activeSubMenuIndex.value = index
+}
+
+const handleMenuLeave = () => {
+  scheduleHide()
+}
+
+const handleSubMenuEnter = () => {
+  clearHideTimeout()
+}
+
+const handleSubMenuLeave = () => {
+  scheduleHide()
+}
+
+const getSubMenuStyle = (index: number): CSSProperties => {
+  const position = subMenuPositions.value.get(index)
+  if (!position) return {}
+  
+  const viewportHeight = window.innerHeight
+  const maxHeight = viewportHeight - VIEWPORT_MARGIN * 2
+  
+  const style: CSSProperties = {
+    top: position.top + 'px',
+    maxHeight: maxHeight + 'px',
+  }
+  
+  if (position.direction === 'left') {
+    style.right = '100%'
+    style.left = 'auto'
+    style.marginRight = SUB_MENU_OFFSET + 'px'
+    style.marginLeft = '0'
+  } else {
+    style.left = '100%'
+    style.right = 'auto'
+    style.marginLeft = SUB_MENU_OFFSET + 'px'
+    style.marginRight = '0'
+  }
+  
+  return style
+}
 </script>
 
 <style lang="scss" scoped>
 $menuWidth: 180px;
 $menuHeight: 30px;
-$subMenuWidth: 120px;
+$subMenuWidth: 180px;
 
 .menu-content {
   width: $menuWidth;
@@ -54,6 +198,29 @@ $subMenuWidth: 120px;
   list-style: none;
   margin: 0;
 }
+
+.menu-content.sub-menu-content {
+  max-height: calc(100vh - 20px);
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  @include overflow-overlay();
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: rgba($color: #999, $alpha: 0.5);
+    border-radius: 3px;
+    &:hover {
+      background-color: rgba($color: #666, $alpha: 0.7);
+    }
+  }
+  &::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+}
+
 .menu-item {
   padding: 0 20px;
   color: #333;
@@ -64,14 +231,7 @@ $subMenuWidth: 120px;
   line-height: $menuHeight;
   background-color: #fff;
   cursor: pointer;
-
-  &:not(.disable):hover > .menu-item-content > .sub-menu {
-    display: block;
-  }
-
-  &:not(.disable):hover > .has-children.has-handler::after {
-    transform: scale(1);
-  }
+  position: relative;
 
   &:hover:not(.disable) {
     background-color: rgba($color: $themeColor, $alpha: .15);
@@ -91,6 +251,7 @@ $subMenuWidth: 120px;
     cursor: no-drop;
   }
 }
+
 .menu-item-content {
   display: flex;
   align-items: center;
@@ -110,6 +271,7 @@ $subMenuWidth: 120px;
     top: 50%;
     transform: translateY(-50%) rotate(45deg);
   }
+  
   &.has-children.has-handler::after {
     content: '';
     display: inline-block;
@@ -127,12 +289,20 @@ $subMenuWidth: 120px;
     color: #666;
     opacity: 0.6;
   }
-  .sub-menu {
-    width: $subMenuWidth;
+
+  .sub-menu-wrapper {
     position: absolute;
+    top: 0;
+    z-index: 10000;
     display: none;
-    left: 112%;
-    top: -6px;
+    
+    .sub-menu {
+      width: $subMenuWidth;
+    }
+  }
+  
+  .sub-menu-wrapper.sub-menu-visible {
+    display: block;
   }
 }
 </style>
