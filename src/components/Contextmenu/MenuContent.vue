@@ -44,11 +44,16 @@
 <script lang="ts" setup>
 import { ref, type CSSProperties } from 'vue'
 import type { ContextmenuItem } from './types'
-
-interface SubMenuPosition {
-  direction: 'left' | 'right'
-  top: number
-}
+import { 
+  calculateMenuHeight, 
+  calculateSubMenuPosition as calcSubMenuPos,
+  getSubMenuStyle as getSubMenuStyleUtil,
+  SUB_MENU_OFFSET,
+  VIEWPORT_MARGIN,
+  type Rect,
+  type Viewport,
+  type SubMenuPosition
+} from './contextmenuUtils'
 
 const props = withDefaults(defineProps<{
   menus: ContextmenuItem[]
@@ -62,51 +67,24 @@ const activeSubMenuIndex = ref<number | null>(null)
 const subMenuPositions = ref<Map<number, SubMenuPosition>>(new Map())
 const hideTimeout = ref<number | null>(null)
 
-const SUB_MENU_OFFSET = 4
-const VIEWPORT_MARGIN = 10
 const HIDE_DELAY = 200
+const SUB_MENU_WIDTH = 180
 
-const calculateSubMenuPosition = (menuItem: HTMLElement, menu: ContextmenuItem): SubMenuPosition | null => {
-  if (!menu.children || menu.children.length === 0) return null
+const getViewport = (): Viewport => ({
+  width: window.innerWidth,
+  height: window.innerHeight,
+})
 
-  const itemRect = menuItem.getBoundingClientRect()
-  const viewportWidth = window.innerWidth
-  const viewportHeight = window.innerHeight
-
-  const estimatedSubMenuWidth = 180
-  const estimatedSubMenuHeight = calculateMenuHeight(menu.children)
-
-  let direction: 'left' | 'right' = 'right'
-  
-  if (itemRect.right + estimatedSubMenuWidth + SUB_MENU_OFFSET > viewportWidth - VIEWPORT_MARGIN) {
-    if (itemRect.left - estimatedSubMenuWidth - SUB_MENU_OFFSET >= VIEWPORT_MARGIN) {
-      direction = 'left'
-    }
+const getElementRect = (element: HTMLElement): Rect => {
+  const rect = element.getBoundingClientRect()
+  return {
+    left: rect.left,
+    right: rect.right,
+    top: rect.top,
+    bottom: rect.bottom,
+    width: rect.width,
+    height: rect.height,
   }
-
-  let top = -6
-  
-  const subMenuBottom = itemRect.top + top + estimatedSubMenuHeight
-  if (subMenuBottom > viewportHeight - VIEWPORT_MARGIN) {
-    const availableTop = viewportHeight - VIEWPORT_MARGIN - estimatedSubMenuHeight
-    top = Math.max(VIEWPORT_MARGIN - itemRect.top, availableTop - itemRect.top)
-  }
-
-  if (itemRect.top + top < VIEWPORT_MARGIN) {
-    top = VIEWPORT_MARGIN - itemRect.top
-  }
-
-  return { direction, top }
-}
-
-const calculateMenuHeight = (menus: ContextmenuItem[]): number => {
-  const MENU_HEIGHT = 30
-  const DIVIDER_HEIGHT = 11
-  const PADDING = 5
-  
-  const menuCount = menus.filter(menu => !(menu.divider || menu.hide)).length
-  const dividerCount = menus.filter(menu => menu.divider).length
-  return menuCount * MENU_HEIGHT + dividerCount * DIVIDER_HEIGHT + PADDING * 2
 }
 
 const clearHideTimeout = () => {
@@ -125,21 +103,32 @@ const scheduleHide = () => {
 
 const handleMenuEnter = (menu: ContextmenuItem, index: number, event: MouseEvent) => {
   clearHideTimeout()
-  
+
   if (menu.disable) return
-  
+
   if (!menu.children || menu.children.length === 0) {
     activeSubMenuIndex.value = null
     return
   }
 
   const menuItem = event.currentTarget as HTMLElement
-  const position = calculateSubMenuPosition(menuItem, menu)
-  
+  const viewport = getViewport()
+  const parentRect = getElementRect(menuItem)
+  const subMenuHeight = calculateMenuHeight(menu.children)
+
+  const position = calcSubMenuPos(
+    parentRect,
+    SUB_MENU_WIDTH,
+    subMenuHeight,
+    viewport,
+    SUB_MENU_OFFSET,
+    VIEWPORT_MARGIN
+  )
+
   if (position) {
     subMenuPositions.value.set(index, position)
   }
-  
+
   activeSubMenuIndex.value = index
 }
 
@@ -158,28 +147,15 @@ const handleSubMenuLeave = () => {
 const getSubMenuStyle = (index: number): CSSProperties => {
   const position = subMenuPositions.value.get(index)
   if (!position) return {}
-  
-  const viewportHeight = window.innerHeight
-  const maxHeight = viewportHeight - VIEWPORT_MARGIN * 2
-  
-  const style: CSSProperties = {
-    top: position.top + 'px',
+
+  const style = getSubMenuStyleUtil(position, SUB_MENU_OFFSET)
+  const viewport = getViewport()
+  const maxHeight = viewport.height - VIEWPORT_MARGIN * 2
+
+  return {
+    ...style,
     maxHeight: maxHeight + 'px',
   }
-  
-  if (position.direction === 'left') {
-    style.right = '100%'
-    style.left = 'auto'
-    style.marginRight = SUB_MENU_OFFSET + 'px'
-    style.marginLeft = '0'
-  } else {
-    style.left = '100%'
-    style.right = 'auto'
-    style.marginLeft = SUB_MENU_OFFSET + 'px'
-    style.marginRight = '0'
-  }
-  
-  return style
 }
 </script>
 

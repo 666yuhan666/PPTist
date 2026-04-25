@@ -21,6 +21,14 @@
 <script lang="ts" setup>
 import { ref, computed, onMounted, nextTick } from 'vue'
 import type { ContextmenuItem, Axis } from './types'
+import { 
+  calculateMenuHeight, 
+  calculateMenuPosition, 
+  MENU_WIDTH, 
+  VIEWPORT_MARGIN,
+  type Viewport,
+  type Position
+} from './contextmenuUtils'
 
 import MenuContent from './MenuContent.vue'
 
@@ -33,61 +41,42 @@ const props = defineProps<{
 
 const contextmenuRef = ref<HTMLElement | null>(null)
 
-const MENU_WIDTH = 180
-const MENU_HEIGHT = 30
-const DIVIDER_HEIGHT = 11
-const PADDING = 5
-const VIEWPORT_MARGIN = 10
-
-const calculatedPosition = ref({ left: 0, top: 0 })
+const calculatedPosition = ref<Position>({ left: 0, top: 0 })
 
 const estimatedMenuHeight = computed(() => {
-  const menuCount = props.menus.filter(menu => !(menu.divider || menu.hide)).length
-  const dividerCount = props.menus.filter(menu => menu.divider).length
-  return menuCount * MENU_HEIGHT + dividerCount * DIVIDER_HEIGHT + PADDING * 2
+  return calculateMenuHeight(props.menus)
+})
+
+const getViewport = (): Viewport => ({
+  width: window.innerWidth,
+  height: window.innerHeight,
 })
 
 const calculateInitialPosition = () => {
   const { x, y } = props.axis
-  const viewportWidth = window.innerWidth
-  const viewportHeight = window.innerHeight
+  const viewport = getViewport()
   const estimatedHeight = estimatedMenuHeight.value
 
-  let left = x
-  let top = y
-
-  if (x + MENU_WIDTH > viewportWidth - VIEWPORT_MARGIN) {
-    left = Math.max(VIEWPORT_MARGIN, x - MENU_WIDTH)
-  }
-
-  if (y + estimatedHeight > viewportHeight - VIEWPORT_MARGIN) {
-    top = Math.max(VIEWPORT_MARGIN, y - estimatedHeight)
-  }
-
-  if (left < VIEWPORT_MARGIN) left = VIEWPORT_MARGIN
-  if (top < VIEWPORT_MARGIN) top = VIEWPORT_MARGIN
-
-  calculatedPosition.value = { left, top }
+  calculatedPosition.value = calculateMenuPosition(x, y, MENU_WIDTH, estimatedHeight, viewport)
 }
 
 const adjustPositionAfterMount = () => {
   if (!contextmenuRef.value) return
 
-  const viewportWidth = window.innerWidth
-  const viewportHeight = window.innerHeight
-  
+  const viewport = getViewport()
   const rect = contextmenuRef.value.getBoundingClientRect()
   const actualWidth = rect.width
   const actualHeight = rect.height
 
+  const { x, y } = props.axis
   let { left, top } = calculatedPosition.value
 
-  if (left + actualWidth > viewportWidth - VIEWPORT_MARGIN) {
-    left = Math.max(VIEWPORT_MARGIN, props.axis.x - actualWidth)
+  if (left + actualWidth > viewport.width - VIEWPORT_MARGIN) {
+    left = Math.max(VIEWPORT_MARGIN, x - actualWidth)
   }
 
-  if (top + actualHeight > viewportHeight - VIEWPORT_MARGIN) {
-    top = Math.max(VIEWPORT_MARGIN, props.axis.y - actualHeight)
+  if (top + actualHeight > viewport.height - VIEWPORT_MARGIN) {
+    top = Math.max(VIEWPORT_MARGIN, y - actualHeight)
   }
 
   if (left < VIEWPORT_MARGIN) left = VIEWPORT_MARGIN
@@ -97,8 +86,8 @@ const adjustPositionAfterMount = () => {
 }
 
 const menuStyle = computed(() => {
-  const viewportHeight = window.innerHeight
-  const maxHeight = viewportHeight - VIEWPORT_MARGIN * 2
+  const viewport = getViewport()
+  const maxHeight = viewport.height - VIEWPORT_MARGIN * 2
 
   return {
     left: calculatedPosition.value.left + 'px',
