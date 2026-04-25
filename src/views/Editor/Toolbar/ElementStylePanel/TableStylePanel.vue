@@ -241,11 +241,13 @@ watch(handleElement, () => {
   theme.value = handleElement.value.theme
   hasTheme.value = !!theme.value
 
-  rowCount.value = handleElement.value.data.length
-  colCount.value = handleElement.value.data[0].length
-
-  minRowCount.value = handleElement.value.data.length
-  minColCount.value = handleElement.value.data[0].length
+  const data = handleElement.value.data
+  if (data && data.length > 0 && data[0]) {
+    rowCount.value = data.length
+    colCount.value = data[0].length
+    minRowCount.value = data.length
+    minColCount.value = data[0].length
+  }
 }, { deep: true, immediate: true })
 
 const { addHistorySnapshot } = useHistorySnapshot()

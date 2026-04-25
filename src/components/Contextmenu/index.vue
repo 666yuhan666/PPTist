@@ -6,11 +6,9 @@
   ></div>
 
   <div 
+    ref="contextmenuRef"
     class="contextmenu"
-    :style="{
-      left: style.left + 'px',
-      top: style.top + 'px',
-    }"
+    :style="menuStyle"
     @contextmenu.prevent
   >
     <MenuContent 
@@ -21,8 +19,16 @@
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import type { ContextmenuItem, Axis } from './types'
+import { 
+  calculateMenuHeight, 
+  calculateMenuPosition, 
+  MENU_WIDTH, 
+  VIEWPORT_MARGIN,
+  type Viewport,
+  type Position
+} from './contextmenuUtils'
 
 import MenuContent from './MenuContent.vue'
 
@@ -33,25 +39,60 @@ const props = defineProps<{
   removeContextmenu: () => void
 }>()
 
-const style = computed(() => {
-  const MENU_WIDTH = 180
-  const MENU_HEIGHT = 30
-  const DIVIDER_HEIGHT = 11
-  const PADDING = 5
+const contextmenuRef = ref<HTMLElement | null>(null)
+
+const calculatedPosition = ref<Position>({ left: 0, top: 0 })
+
+const estimatedMenuHeight = computed(() => {
+  return calculateMenuHeight(props.menus)
+})
+
+const getViewport = (): Viewport => ({
+  width: window.innerWidth,
+  height: window.innerHeight,
+})
+
+const calculateInitialPosition = () => {
+  const { x, y } = props.axis
+  const viewport = getViewport()
+  const estimatedHeight = estimatedMenuHeight.value
+
+  calculatedPosition.value = calculateMenuPosition(x, y, MENU_WIDTH, estimatedHeight, viewport)
+}
+
+const adjustPositionAfterMount = () => {
+  if (!contextmenuRef.value) return
+
+  const viewport = getViewport()
+  const rect = contextmenuRef.value.getBoundingClientRect()
+  const actualWidth = rect.width
+  const actualHeight = rect.height
 
   const { x, y } = props.axis
-  const menuCount = props.menus.filter(menu => !(menu.divider || menu.hide)).length
-  const dividerCount = props.menus.filter(menu => menu.divider).length
+  let { left, top } = calculatedPosition.value
 
-  const menuWidth = MENU_WIDTH
-  const menuHeight = menuCount * MENU_HEIGHT + dividerCount * DIVIDER_HEIGHT + PADDING * 2
+  if (left + actualWidth > viewport.width - VIEWPORT_MARGIN) {
+    left = Math.max(VIEWPORT_MARGIN, x - actualWidth)
+  }
 
-  const screenWidth = document.body.clientWidth
-  const screenHeight = document.body.clientHeight
+  if (top + actualHeight > viewport.height - VIEWPORT_MARGIN) {
+    top = Math.max(VIEWPORT_MARGIN, y - actualHeight)
+  }
+
+  if (left < VIEWPORT_MARGIN) left = VIEWPORT_MARGIN
+  if (top < VIEWPORT_MARGIN) top = VIEWPORT_MARGIN
+
+  calculatedPosition.value = { left, top }
+}
+
+const menuStyle = computed(() => {
+  const viewport = getViewport()
+  const maxHeight = viewport.height - VIEWPORT_MARGIN * 2
 
   return {
-    left: screenWidth <= x + menuWidth ? x - menuWidth : x,
-    top: screenHeight <= y + menuHeight ? y - menuHeight : y,
+    left: calculatedPosition.value.left + 'px',
+    top: calculatedPosition.value.top + 'px',
+    maxHeight: maxHeight + 'px',
   }
 })
 
@@ -61,6 +102,14 @@ const handleClickMenuItem = (item: ContextmenuItem) => {
   if (item.handler) item.handler(props.el)
   props.removeContextmenu()
 }
+
+calculateInitialPosition()
+
+onMounted(() => {
+  nextTick(() => {
+    adjustPositionAfterMount()
+  })
+})
 </script>
 
 <style lang="scss">
@@ -76,5 +125,23 @@ const handleClickMenuItem = (item: ContextmenuItem) => {
   position: fixed;
   z-index: 9999;
   user-select: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  @include overflow-overlay();
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: rgba($color: #999, $alpha: 0.5);
+    border-radius: 3px;
+    &:hover {
+      background-color: rgba($color: #666, $alpha: 0.7);
+    }
+  }
+  &::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
 }
 </style>
