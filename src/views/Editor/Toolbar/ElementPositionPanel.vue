@@ -2,26 +2,26 @@
   <div class="element-positopn-panel">
     <div class="title">层级：</div>
     <ButtonGroup class="row">
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.TOP)"><i-icon-park-outline:send-to-back /> 置顶</Button>
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.BOTTOM)"><i-icon-park-outline:bring-to-front-one /> 置底</Button>
+      <Button style="flex: 1;" @click="handleOrderElement(ElementOrderCommands.TOP)"><i-icon-park-outline:send-to-back /> 置顶</Button>
+      <Button style="flex: 1;" @click="handleOrderElement(ElementOrderCommands.BOTTOM)"><i-icon-park-outline:bring-to-front-one /> 置底</Button>
     </ButtonGroup>
     <ButtonGroup class="row">
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.UP)"><i-icon-park-outline:BringToFront /> 上移</Button>
-      <Button style="flex: 1;" @click="orderElement(handleElement!, ElementOrderCommands.DOWN)"><i-icon-park-outline:SentToBack /> 下移</Button>
+      <Button style="flex: 1;" @click="handleOrderElement(ElementOrderCommands.UP)"><i-icon-park-outline:BringToFront /> 上移</Button>
+      <Button style="flex: 1;" @click="handleOrderElement(ElementOrderCommands.DOWN)"><i-icon-park-outline:SentToBack /> 下移</Button>
     </ButtonGroup>
 
     <Divider />
     
     <div class="title">对齐：</div>
     <ButtonGroup class="row">
-      <Button style="flex: 1;" v-tooltip="'左对齐'" @click="alignElementToCanvas(ElementAlignCommands.LEFT)"><i-icon-park-outline:align-left /></Button>
-      <Button style="flex: 1;" v-tooltip="'水平居中'" @click="alignElementToCanvas(ElementAlignCommands.HORIZONTAL)"><i-icon-park-outline:align-vertically /></Button>
-      <Button style="flex: 1;" v-tooltip="'右对齐'" @click="alignElementToCanvas(ElementAlignCommands.RIGHT)"><i-icon-park-outline:align-right /></Button>
+      <Button style="flex: 1;" v-tooltip="'左对齐'" @click="handleAlignElementToCanvas(ElementAlignCommands.LEFT)"><i-icon-park-outline:align-left /></Button>
+      <Button style="flex: 1;" v-tooltip="'水平居中'" @click="handleAlignElementToCanvas(ElementAlignCommands.HORIZONTAL)"><i-icon-park-outline:align-vertically /></Button>
+      <Button style="flex: 1;" v-tooltip="'右对齐'" @click="handleAlignElementToCanvas(ElementAlignCommands.RIGHT)"><i-icon-park-outline:align-right /></Button>
     </ButtonGroup>
     <ButtonGroup class="row">
-      <Button style="flex: 1;" v-tooltip="'上对齐'" @click="alignElementToCanvas(ElementAlignCommands.TOP)"><i-icon-park-outline:align-top /></Button>
-      <Button style="flex: 1;" v-tooltip="'垂直居中'" @click="alignElementToCanvas(ElementAlignCommands.VERTICAL)"><i-icon-park-outline:align-horizontally /></Button>
-      <Button style="flex: 1;" v-tooltip="'下对齐'" @click="alignElementToCanvas(ElementAlignCommands.BOTTOM)"><i-icon-park-outline:align-bottom /></Button>
+      <Button style="flex: 1;" v-tooltip="'上对齐'" @click="handleAlignElementToCanvas(ElementAlignCommands.TOP)"><i-icon-park-outline:align-top /></Button>
+      <Button style="flex: 1;" v-tooltip="'垂直居中'" @click="handleAlignElementToCanvas(ElementAlignCommands.VERTICAL)"><i-icon-park-outline:align-horizontally /></Button>
+      <Button style="flex: 1;" v-tooltip="'下对齐'" @click="handleAlignElementToCanvas(ElementAlignCommands.BOTTOM)"><i-icon-park-outline:align-bottom /></Button>
     </ButtonGroup>
 
     <Divider />
@@ -52,7 +52,7 @@
       </NumberInput>
     </div>
 
-    <template v-if="handleElement!.type !== 'line'">
+    <template v-if="handleElement && handleElement.type !== 'line'">
       <div class="row">
         <NumberInput
           :min="minSize"
@@ -67,7 +67,7 @@
             宽度：
           </template>
         </NumberInput>
-        <template v-if="['image', 'shape', 'audio'].includes(handleElement!.type)">
+        <template v-if="handleElement && ['image', 'shape', 'audio'].includes(handleElement.type)">
           <span style="width: 10%;" class="icon-btn" :class="{ 'active': fixedRatio }" v-tooltip="fixedRatio ? '解除宽高比锁定' : '宽高比锁定'" @click="updateFixedRatio(!fixedRatio)">
             <i-icon-park-outline:lock v-if="fixedRatio" />
             <i-icon-park-outline:unlock v-else />
@@ -78,7 +78,7 @@
           :min="minSize"
           :max="800"
           :step="5"
-          :disabled="isHorizontalText || handleElement!.type === 'table'" 
+          :disabled="isHorizontalText || (handleElement && handleElement.type === 'table')" 
           :value="height" 
           @update:value="value => updateHeight(value)"
           style="width: 45%;"
@@ -90,7 +90,7 @@
       </div>
     </template>
 
-    <template v-if="!['line', 'video', 'audio'].includes(handleElement!.type)">
+    <template v-if="handleElement && !['line', 'video', 'audio'].includes(handleElement.type)">
       <Divider />
 
       <div class="row">
@@ -172,6 +172,16 @@ const { orderElement } = useOrderElement()
 const { alignElementToCanvas } = useAlignElementToCanvas()
 
 const { addHistorySnapshot } = useHistorySnapshot()
+
+const handleOrderElement = (command: ElementOrderCommands) => {
+  if (!handleElement.value) return
+  orderElement(handleElement.value, command)
+}
+
+const handleAlignElementToCanvas = (command: ElementAlignCommands) => {
+  if (!handleElement.value) return
+  alignElementToCanvas(command)
+}
 
 // 设置元素位置
 const updateLeft = (value: number) => {

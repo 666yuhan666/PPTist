@@ -19,7 +19,10 @@ export default () => {
   const canCombine = computed(() => {
     if (activeElementList.value.length < 2) return false
 
-    const firstGroupId = activeElementList.value[0].groupId
+    const firstElement = activeElementList.value[0]
+    if (!firstElement) return false
+
+    const firstGroupId = firstElement.groupId
     if (!firstGroupId) return true
 
     const inSameGroup = activeElementList.value.every(el => (el.groupId && el.groupId) === firstGroupId)
